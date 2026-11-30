@@ -20,9 +20,13 @@ pytest --ignore=tests/e2e --cov=app
 
 # End-to-end tests (Playwright) need the app running first
 playwright install chromium
-python run.py &                    # or: docker build -t ims . && docker run -p 5000:5000 ims
-pytest tests/e2e
+
+open -a Docker
+docker build -t ims . && docker run -p 5000:5000 ims
+python -m pytest tests/e2e
 ```
+
+NOTE: In-memory data does not persist after the container stops. 
 
 On every push and PR, GitHub Actions ([`.github/workflows/tests.yml`](.github/workflows/tests.yml)) runs the unit tests and **fails the build if coverage is below 90%**.
 
