@@ -13,10 +13,8 @@ from playwright.sync_api import Page, expect
 
 @pytest.fixture(scope="session")
 def base_url(pytestconfig):
-    """URL of the running app.
-
-    Precedence: --base-url CLI flag, then the BASE_URL env var, then localhost.
-    pytest-playwright uses this so page.goto() accepts relative paths.
+    """
+    URL of the running app.
     """
     return (
         pytestconfig.getoption("base_url")
@@ -41,7 +39,7 @@ def test_create_valid_transaction_through_ui(page: Page, api):
     # Unique values so the test can run repeatedly against the same server
     tag = uuid.uuid4().hex[:8]
 
-    # --- Arrange: create a supplier through the API and verify it ---
+    # --- Precondition: create a supplier through the API and verify it ---
     resp = api.post(
         "/suppliers",
         data={"name": f"Acme Supply {tag}", "contact_email": f"acme-{tag}@example.com"},
@@ -55,7 +53,7 @@ def test_create_valid_transaction_through_ui(page: Page, api):
     assert resp.ok
     assert resp.json() == supplier
 
-    # --- Arrange: create a product through the API and verify it ---
+    # --- Precondition: create a product through the API and verify it ---
     resp = api.post(
         "/products",
         data={
@@ -78,7 +76,7 @@ def test_create_valid_transaction_through_ui(page: Page, api):
     assert resp.ok
     assert resp.json() == product
 
-    # --- Act: record an IN transaction through the web UI ---
+    # record an IN transaction through the web UI ---
     page.goto("/ui/transactions")
     expect(page.get_by_role("heading", name="Transactions")).to_be_visible()
 
@@ -89,7 +87,7 @@ def test_create_valid_transaction_through_ui(page: Page, api):
     page.get_by_role("button", name="Record").click()
     expect(page).to_have_url(re.compile(r"/ui/transactions$"))
 
-    # --- Assert: the API sees exactly one transaction for this new product ---
+    # Assert the API sees exactly one transaction for this new product
     resp = api.get("/transactions", params={"product_id": product["id"]})
     assert resp.ok
     transactions = resp.json()
@@ -103,7 +101,7 @@ def test_create_valid_transaction_through_ui(page: Page, api):
     resp = api.get(f"/products/{product['id']}")
     assert resp.json()["quantity_on_hand"] == 15
 
-    # --- Assert: the UI table shows that transaction ---
+    # Assert the UI table shows that transaction
     row = page.locator("table tr").filter(
         has=page.locator("td:first-child", has_text=re.compile(rf"^{tx['id']}$"))
     )
@@ -115,7 +113,7 @@ def test_create_valid_transaction_through_ui(page: Page, api):
 def test_invalid_transactions_through_ui_are_rejected(page: Page, api):
     tag = uuid.uuid4().hex[:8]
 
-    # --- Arrange: create a supplier through the API and verify it ---
+    # --- Precondition: create a supplier through the API and verify it ---
     resp = api.post(
         "/suppliers",
         data={"name": f"Bad Tx Supply {tag}", "contact_email": f"badtx-{tag}@example.com"},
@@ -124,7 +122,7 @@ def test_invalid_transactions_through_ui_are_rejected(page: Page, api):
     supplier = resp.json()
     assert api.get(f"/suppliers/{supplier['id']}").json() == supplier
 
-    # --- Arrange: create a product with 10 in stock and verify it ---
+    # --- Precondition: create a product with 10 in stock and verify it ---
     resp = api.post(
         "/products",
         data={
@@ -171,11 +169,11 @@ def test_invalid_transactions_through_ui_are_rejected(page: Page, api):
 
     failures = []
     for case in cases:
-        # Snapshot state before the attempt
-        tx_count_before = len(api.get("/transactions").json())
+        # copy state before the attempt
+        transaction_count_before = len(api.get("/transactions").json())
         stock_before = api.get(f"/products/{product['id']}").json()["quantity_on_hand"]
 
-        # --- Act: submit the bad transaction through the web form ---
+        # submit the bad transaction through the web form
         page.goto("/ui/transactions")
         page.get_by_label("Product ID").fill(str(case["product_id"]))
         page.get_by_label("Type").select_option(case["type"])
@@ -184,14 +182,14 @@ def test_invalid_transactions_through_ui_are_rejected(page: Page, api):
         page.get_by_role("button", name="Record").click()
         expect(page).to_have_url(re.compile(r"/ui/transactions$"))
 
-        # --- Assert: no transaction recorded and stock unchanged ---
-        tx_count_after = len(api.get("/transactions").json())
+        # Assert no transaction recorded and stock unchanged
+        transaction_count_after = len(api.get("/transactions").json())
         stock_after = api.get(f"/products/{product['id']}").json()["quantity_on_hand"]
 
-        if tx_count_after != tx_count_before:
+        if transaction_count_after != transaction_count_before:
             failures.append(
                 f"{case['name']}: transaction was recorded "
-                f"({tx_count_before} -> {tx_count_after} transactions)"
+                f"({transaction_count_before} -> {transaction_count_after} transactions)"
             )
         if stock_after != stock_before:
             failures.append(
